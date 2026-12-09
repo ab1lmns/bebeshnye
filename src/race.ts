@@ -43,11 +43,20 @@ const messages: Record<string, string> = {
   seat_required: 'Место освобождено. Войдите в комнату снова.',
   players_not_ready: 'Оба игрока должны пройти проверку микрофона и оставаться на связи.',
   host_required: 'У этого аккаунта нет доступа ведущего. Проверьте список ведущих в Supabase.',
+  verified_host_email_required: 'Для создания комнаты войдите под аккаунтом с подтверждённой почтой.',
   round_changed: 'Раунд уже сменился. Попробуйте ещё раз.',
   action_unavailable: 'Действие недоступно на этом этапе гонки.',
   lobby_settings_only: 'Настройки можно менять в лобби перед стартом.',
   invalid_race_settings: 'Укажите целое число секунд в допустимом диапазоне.',
   invalid_credentials: 'Проверьте почту и пароль.',
+  email_not_confirmed: 'Сначала откройте письмо и подтвердите почту.',
+  email_address_invalid: 'Проверьте адрес электронной почты.',
+  email_address_not_authorized: 'Не удалось отправить письмо на этот адрес. Обратитесь к организатору.',
+  email_exists: 'Если у вас уже есть аккаунт, откройте вкладку «Вход».',
+  user_already_exists: 'Если у вас уже есть аккаунт, откройте вкладку «Вход».',
+  signup_disabled: 'Регистрация пока выключена. Обратитесь к организатору.',
+  weak_password: 'Выберите более надёжный пароль и попробуйте ещё раз.',
+  over_email_send_rate_limit: 'Письмо уже запрошено. Подождите и попробуйте ещё раз.',
   anonymous_provider_disabled: 'Анонимный вход пока выключен в настройках Supabase.',
   over_request_rate_limit: 'Слишком много попыток. Подождите немного и попробуйте снова.',
 }
@@ -189,7 +198,11 @@ export function raceSeconds(room: Room, now: number) {
   return room.ends_at ? Math.min(duration, Math.max(0, (Date.parse(room.ends_at) - now) / 1000)) : duration
 }
 
-export function joinLink(code: string) {
+export function appLink(path: string) {
   const origin = import.meta.env.VITE_PUBLIC_URL?.trim() || location.origin
-  return new URL('/join/' + code, origin).href
+  return new URL(path, origin).href
+}
+
+export function joinLink(code: string) {
+  return appLink('/join/' + code)
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { createRoot } from 'react-dom/client'
 import QRCode from 'qrcode'
 import {
-  colors, countdown, errorText, joinLink, online, playerName, progress, raceSeconds, raceTiming,
+  appLink, colors, countdown, errorText, joinLink, online, playerName, progress, raceSeconds, raceTiming,
   rpc, supabase, useClock, useRoom, type Color, type Room, type Presence,
 } from './race'
 import { useMicrophone } from './microphone'
@@ -148,26 +148,74 @@ function Status({ children }: { children: ReactNode }) {
 }
 
 function AuthForm() {
+  const [registering, setRegistering] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [email, setEmail] = useState('')
   const [pending, setPending] = useState(false)
-  const [error, setError] = useState('')
-  async function signIn(event: FormEvent<HTMLFormElement>) {
+  const [notice, setNotice] = useState(() => {
+    const callbackError = new URLSearchParams(location.hash.slice(1)).get('error_code')
+    return callbackError === 'otp_expired' ? 'Ссылка подтверждения истекла. Запросите письмо ещё раз на вкладке «Регистрация».' : ''
+  })
+
+  function switchMode(next: boolean) {
+    setRegistering(next)
+    setConfirming(false)
+    setNotice('')
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase || pending) return
     const fields = new FormData(event.currentTarget)
+    const address = email.trim()
+    const password = String(fields.get('password') ?? '')
     setPending(true)
-    setError('')
-    const { error: failure } = await supabase.auth.signInWithPassword({
-      email: String(fields.get('email')), password: String(fields.get('password')),
-    }).catch(failure => ({ error: failure }))
-    if (failure) setError(errorText(failure))
-    setPending(false)
+    setNotice('')
+    try {
+      if (confirming) {
+        const { error } = await supabase.auth.resend({
+          type: 'signup', email: address, options: { emailRedirectTo: appLink('/host') },
+        })
+        if (error) throw error
+        setNotice('Запросили новое письмо.')
+      } else if (registering) {
+        const { data, error } = await supabase.auth.signUp({
+          email: address, password, options: { emailRedirectTo: appLink('/host') },
+        })
+        if (error) throw error
+        if (!data.session) setConfirming(true)
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({ email: address, password })
+        if (error) throw error
+      }
+    } catch (failure) {
+      setNotice(errorText(failure))
+    } finally { setPending(false) }
   }
-  return <form className="stack auth-form" onSubmit={signIn}>
-    <label>Электронная почта<input name="email" type="email" placeholder="name@example.com" autoComplete="username" required /></label>
-    <label>Пароль<input name="password" type="password" placeholder="Ваш пароль" autoComplete="current-password" required /></label>
-    <button className="primary" disabled={pending}>{pending ? 'Входим…' : 'Войти как ведущий'}</button>
-    {error && <Status>{error}</Status>}
-  </form>
+
+  return <>
+    <div className="auth-mode" aria-label="Действия с аккаунтом">
+      <button type="button" aria-pressed={!registering} disabled={pending} onClick={() => switchMode(false)}>Вход</button>
+      <button type="button" aria-pressed={registering} disabled={pending} onClick={() => switchMode(true)}>Регистрация</button>
+    </div>
+    <form className="stack" onSubmit={submit}>
+      {confirming ? <div className="auth-confirmation">
+        <h2>Подтвердите почту</h2>
+        <p>Откройте ссылку из письма на <strong>{email.trim()}</strong>. Если у вас уже есть аккаунт, выберите «Вход».</p>
+      </div> : <>
+        <label>Электронная почта<input name="email" type="email" placeholder="name@example.com"
+          value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required /></label>
+        <label>Пароль<input key={String(registering)} name="password" type="password"
+          placeholder={registering ? 'От 8 символов' : 'Ваш пароль'} minLength={registering ? 8 : undefined}
+          autoComplete={registering ? 'new-password' : 'current-password'} required /></label>
+      </>}
+      <button className="primary" disabled={pending}>{pending ? 'Подождите…' :
+        confirming ? 'Отправить письмо ещё раз' : registering ? 'Зарегистрироваться' : 'Войти как ведущий'}</button>
+      {confirming && <button className="text-button" type="button" disabled={pending}
+        onClick={() => switchMode(true)}>Изменить адрес</button>}
+      {notice && <Status>{notice}</Status>}
+    </form>
+  </>
 }
 
 function RoomControls({ room, presence, now, act }: { room: Room; presence: Presence; now: number; act: (action: string) => Promise<void> }) {
@@ -308,7 +356,7 @@ function Host() {
     <main className="entry-main">
       <section className="card entry-card">
         <Mark />
-        <h1>Вход ведущего</h1>
+        <h1>Аккаунт ведущего</h1>
         {loading ? <Status>Проверяем вход…</Status> : supabase ? <AuthForm /> :
           <Status>Подключите Supabase, чтобы войти.</Status>}
       </section>

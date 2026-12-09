@@ -275,6 +275,13 @@ nav a:hover, nav a.current { background: #31796d; color: #fff8e9; }
 .entry-card .mark { margin-bottom: 14px; }
 .entry-card h1 { font-size: clamp(2rem, 7vw, 2.65rem); margin-bottom: 12px; }
 .entry-card > button { width: 100%; margin-top: 14px; }
+.auth-mode {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  border: 1px solid #55958a; border-radius: 11px; padding: 4px; background: #0a363e;
+}
+.auth-mode button { min-width: 0; background: transparent; color: var(--muted); padding-inline: 5px; }
+.auth-mode button[aria-pressed="true"] { background: #31796d; color: var(--text); }
+.auth-confirmation { overflow-wrap: anywhere; }
 
 .stack { display: grid; gap: 13px; margin-top: 16px; }
 button, .button {
