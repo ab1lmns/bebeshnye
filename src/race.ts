@@ -22,16 +22,17 @@ export type Room = {
   red_name: string | null
   blue_progress: number
   red_progress: number
+  race_seconds?: number
+  countdown_seconds?: number
   revision: number
 }
 
 export type Presence = Partial<Record<Color, { ready: boolean; seen: string | null }>>
 type Snapshot = { room: Room; seat: Color | null; server_now: string; presence: Presence | null }
 
-export const blankRoom: Room = {
-  code: '', phase: 'lobby', round_id: 'preview', starts_at: null, ends_at: null,
-  finished_at: null, winner: null, blue_name: null, red_name: null,
-  blue_progress: 0, red_progress: 0, revision: 0,
+export const raceTiming = {
+  race: { min: 5, max: 60, initial: 12 },
+  countdown: { min: 3, max: 10, initial: 3 },
 }
 
 const messages: Record<string, string> = {
@@ -44,6 +45,8 @@ const messages: Record<string, string> = {
   host_required: 'У этого аккаунта нет доступа ведущего. Проверьте список ведущих в Supabase.',
   round_changed: 'Раунд уже сменился. Попробуйте ещё раз.',
   action_unavailable: 'Действие недоступно на этом этапе гонки.',
+  lobby_settings_only: 'Настройки можно менять в лобби перед стартом.',
+  invalid_race_settings: 'Укажите целое число секунд в допустимом диапазоне.',
   invalid_credentials: 'Проверьте почту и пароль.',
   anonymous_provider_disabled: 'Анонимный вход пока выключен в настройках Supabase.',
   over_request_rate_limit: 'Слишком много попыток. Подождите немного и попробуйте снова.',
@@ -177,12 +180,13 @@ export function progress(room: Room, color: Color) {
 export function countdown(room: Room, now: number) {
   if (!room.starts_at || room.phase === 'lobby' || room.phase === 'finished') return ''
   const remaining = Date.parse(room.starts_at) - now
-  if (remaining > 0) return String(Math.min(3, Math.ceil(remaining / 1000)))
+  if (remaining > 0) return String(Math.min(room.countdown_seconds ?? raceTiming.countdown.initial, Math.ceil(remaining / 1000)))
   return remaining > -750 ? 'БЕ-Е-Е!' : ''
 }
 
 export function raceSeconds(room: Room, now: number) {
-  return room.ends_at ? Math.min(12, Math.max(0, (Date.parse(room.ends_at) - now) / 1000)) : 12
+  const duration = room.race_seconds ?? raceTiming.race.initial
+  return room.ends_at ? Math.min(duration, Math.max(0, (Date.parse(room.ends_at) - now) / 1000)) : duration
 }
 
 export function joinLink(code: string) {

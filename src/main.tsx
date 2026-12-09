@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import QRCode from 'qrcode'
 import {
-  blankRoom, colors, countdown, errorText, joinLink, online, playerName, progress, raceSeconds,
+  colors, countdown, errorText, joinLink, online, playerName, progress, raceSeconds, raceTiming,
   rpc, supabase, useClock, useRoom, type Color, type Room, type Presence,
 } from './race'
 import { useMicrophone } from './microphone'
-import { colorName, Track } from './track'
+import { colorName, Garland, Snowfall, Track } from './track'
+import { useRaceSound } from './sound'
 import type { Session } from '@supabase/supabase-js'
 import './styles.css'
 
@@ -29,24 +30,117 @@ function Mark() {
 }
 
 function Header({ code, view = 'host' }: { code?: string; view?: 'host' | 'screen' | 'join' }) {
-  return <header className="site-header">
-    <a className="brand" href="/host"><Mark /><span>Бебешные гонки</span></a>
-    {view !== 'join' && <nav aria-label="Экраны игры">
-      <a className={view === 'host' ? 'current' : ''} href="/host">Ведущий</a>
-      <a className={view === 'screen' ? 'current' : ''} href={'/screen/' + (code || 'demo')}>Проектор</a>
-    </nav>}
-  </header>
+  return <>
+    <Snowfall layer="site" />
+    <header className="site-header">
+      <a className="brand" href="/"><Mark /><span>Бебешные <b>гонки</b></span></a>
+      {code && view !== 'join' && <nav aria-label="Экраны игры">
+        <a className={view === 'host' ? 'current' : ''} href="/host">Ведущий</a>
+        <a className={view === 'screen' ? 'current' : ''} href={'/screen/' + code}>Проектор</a>
+      </nav>}
+    </header>
+  </>
+}
+
+const introSeenKey = 'bebeshnye-intro-seen'
+
+function shouldShowIntro() {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false
+  try { return sessionStorage.getItem(introSeenKey) !== '1' }
+  catch { return true }
+}
+
+function VideoIntro({ onFinish }: { onFinish: () => void }) {
+  const video = useRef<HTMLVideoElement>(null)
+  const [muted, setMuted] = useState(true)
+  const [playing, setPlaying] = useState(false)
+  const [needsPlay, setNeedsPlay] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    void video.current?.play().catch(error => {
+      if (active && error.name === 'NotAllowedError') setNeedsPlay(true)
+    })
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') onFinish() }
+    window.addEventListener('keydown', escape)
+    return () => {
+      active = false
+      window.removeEventListener('keydown', escape)
+    }
+  }, [onFinish])
+
+  useEffect(() => {
+    if (playing || needsPlay) return
+    const timer = window.setTimeout(onFinish, 6500)
+    return () => window.clearTimeout(timer)
+  }, [playing, needsPlay, onFinish])
+
+  function toggleSound() {
+    if (!video.current) return
+    const next = !video.current.muted
+    video.current.muted = next
+    setMuted(next)
+    if (video.current.paused) void video.current.play().catch(() => setNeedsPlay(true))
+  }
+
+  return <main className="video-intro" aria-label="Видеоинтро">
+    <video
+      ref={video}
+      src={import.meta.env.BASE_URL + 'intro.mp4'}
+      poster={import.meta.env.BASE_URL + 'intro-poster.jpg'}
+      autoPlay muted={muted} playsInline preload="auto" aria-label="Новогоднее интро Бебешных гонок"
+      onPlaying={() => { setPlaying(true); setNeedsPlay(false) }}
+      onWaiting={() => setPlaying(false)}
+      onEnded={onFinish} onError={onFinish}
+    />
+    {needsPlay && <button className="primary video-intro-play" type="button"
+      onClick={() => void video.current?.play().catch(onFinish)}>Смотреть интро</button>}
+    <div className="video-intro-controls">
+      <button className="secondary" type="button" onClick={toggleSound}>
+        <span aria-hidden="true">♫</span>{muted ? 'Включить звук' : 'Выключить звук'}
+      </button>
+      <button className="secondary" type="button" onClick={onFinish}>Пропустить</button>
+    </div>
+  </main>
+}
+
+function Intro() {
+  const [visible, setVisible] = useState(shouldShowIntro)
+  const finish = useCallback(() => {
+    try { sessionStorage.setItem(introSeenKey, '1') } catch { /* Storage can be blocked. */ }
+    setVisible(false)
+  }, [])
+
+  if (visible) return <VideoIntro onFinish={finish} />
+  return <div className="intro-shell">
+    <Snowfall layer="site" />
+    <Garland />
+    <main className="intro">
+      <div className="intro-content">
+        <div className="eyebrow"><span>✦</span> НОВОГОДНЯЯ ИГРА</div>
+        <h1>Бебешные <em>гонки</em></h1>
+        <p>Два игрока и два козла. Чем громче ваше «Бе-е-е!», тем быстрее бежит козёл.</p>
+        <div className="intro-actions">
+          <a className="primary button" href="/host">Играть</a>
+        </div>
+      </div>
+    </main>
+  </div>
 }
 
 function QR({ code }: { code: string }) {
   const [source, setSource] = useState('')
   useEffect(() => {
     let active = true
-    void QRCode.toDataURL(joinLink(code), { width: 420, margin: 3, errorCorrectionLevel: 'M' })
+    void QRCode.toDataURL(joinLink(code), { width: 640, margin: 4, errorCorrectionLevel: 'M' })
       .then(value => { if (active) setSource(value) }).catch(() => { if (active) setSource('') })
     return () => { active = false }
   }, [code])
   return <div className="qr">{source ? <img src={source} alt={'QR-код для входа в комнату ' + code} /> : 'Готовим QR…'}</div>
+}
+
+function RoomCode({ code }: { code: string }) {
+  return <div className="room-code"><small>КОД КОМНАТЫ</small><b>{code}</b></div>
 }
 
 function Status({ children }: { children: ReactNode }) {
@@ -114,9 +208,73 @@ function RoomControls({ room, presence, now, act }: { room: Room; presence: Pres
   </section>
 }
 
+function RoomSettings({ room, onSaved }: { room: Room; onSaved: () => void }) {
+  const race = room.race_seconds ?? raceTiming.race.initial
+  const countdownDuration = room.countdown_seconds ?? raceTiming.countdown.initial
+  const supported = room.race_seconds !== undefined && room.countdown_seconds !== undefined
+  const [raceInput, setRaceInput] = useState(String(race))
+  const [countdownInput, setCountdownInput] = useState(String(countdownDuration))
+  const [pending, setPending] = useState(false)
+  const [status, setStatus] = useState('')
+  const changed = String(race) !== raceInput || String(countdownDuration) !== countdownInput
+
+  useEffect(() => {
+    setRaceInput(String(race))
+    setCountdownInput(String(countdownDuration))
+  }, [race, countdownDuration])
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!changed || pending) return
+    setPending(true)
+    setStatus('')
+    try {
+      await rpc('race_configure', {
+        p_code: room.code, p_round: room.round_id,
+        p_race_seconds: Number(raceInput), p_countdown_seconds: Number(countdownInput),
+      })
+      setStatus('Настройки сохранены')
+      onSaved()
+    } catch (failure) {
+      setStatus(errorText(failure))
+    } finally { setPending(false) }
+  }
+
+  return <section className="card room-settings">
+    <h2>Настройки заезда</h2>
+    {!supported ? <p>Время заезда пока 12 с, отсчёт 3 с. Примените миграцию настроек в Supabase, чтобы менять время.</p> :
+      room.phase !== 'lobby' ? <p>Заезд — до {race} с. Отсчёт — {countdownDuration} с. Изменения доступны в лобби.</p> :
+        <form onSubmit={save}>
+          <div className="timing-fields">
+            <label>Время заезда, с
+              <input type="number" inputMode="numeric" step={1} min={raceTiming.race.min} max={raceTiming.race.max}
+                value={raceInput} onChange={event => { setRaceInput(event.target.value); setStatus('') }} required disabled={pending} />
+            </label>
+            <label>Отсчёт до старта, с
+              <input type="number" inputMode="numeric" step={1} min={raceTiming.countdown.min} max={raceTiming.countdown.max}
+                value={countdownInput} onChange={event => { setCountdownInput(event.target.value); setStatus('') }} required disabled={pending} />
+            </label>
+          </div>
+          <div className="settings-actions">
+            <button className="primary" disabled={pending || !changed}>{pending ? 'Сохраняем…' : 'Сохранить'}</button>
+            <button type="button" className="text-button" disabled={pending ||
+              (raceInput === String(raceTiming.race.initial) && countdownInput === String(raceTiming.countdown.initial))}
+              onClick={() => {
+                setRaceInput(String(raceTiming.race.initial))
+                setCountdownInput(String(raceTiming.countdown.initial))
+                setStatus('')
+              }}>По умолчанию</button>
+          </div>
+          {status && <Status>{status}</Status>}
+        </form>}
+  </section>
+}
+
 function Invite({ code }: { code: string }) {
   const [copied, setCopied] = useState(false)
   const [showURL, setShowURL] = useState(false)
+  const [showLargeQR, setShowLargeQR] = useState(false)
+  const enlarged = useRef<HTMLDialogElement>(null)
   async function copy() {
     try { await navigator.clipboard.writeText(joinLink(code)); setCopied(true) }
     catch { setShowURL(true) }
@@ -124,31 +282,61 @@ function Invite({ code }: { code: string }) {
   return <section className="card invite">
     <h2>Пригласите гостей</h2>
     <QR code={code} />
-    <div className="room-code"><small>КОД КОМНАТЫ</small><b>{code}</b></div>
+    <RoomCode code={code} />
+    <button className="secondary" type="button" aria-haspopup="dialog" onClick={() => {
+      enlarged.current?.showModal()
+      setShowLargeQR(true)
+    }}>Увеличить QR</button>
     <button className="secondary" onClick={() => void copy()}>{copied ? 'Ссылка скопирована' : 'Скопировать ссылку'}</button>
     {showURL && <label>Ссылка для гостей<input readOnly value={joinLink(code)} onFocus={event => event.target.select()} /></label>}
     <a className="secondary button" href={'/screen/' + code} target="_blank" rel="noopener">Открыть экран для проектора</a>
+    <dialog className="card enlarged-qr" ref={enlarged} aria-labelledby="enlarged-qr-title" onClose={() => setShowLargeQR(false)}>
+      <h2 id="enlarged-qr-title">Сканируйте QR</h2>
+      {showLargeQR && <QR code={code} />}
+      <RoomCode code={code} />
+      <form method="dialog"><button className="secondary">Закрыть</button></form>
+    </dialog>
   </section>
 }
 
 function Host() {
   const { session, loading } = useSession()
+  if (session) return <HostRoom key={session.user.id} hostId={session.user.id} />
+
+  return <div className="shell">
+    <Header />
+    <main className="entry-main">
+      <section className="card entry-card">
+        <Mark />
+        <h1>Вход ведущего</h1>
+        {loading ? <Status>Проверяем вход…</Status> : supabase ? <AuthForm /> :
+          <Status>Подключите Supabase, чтобы войти.</Status>}
+      </section>
+    </main>
+  </div>
+}
+
+function HostRoom({ hostId }: { hostId: string }) {
   const [code, setCode] = useState('')
+  const [checking, setChecking] = useState(true)
+  const [verified, setVerified] = useState(false)
+  const [lookupAttempt, setLookupAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const connection = useRoom(session ? code : '', session?.user.id, true)
+  const connection = useRoom(code, hostId, true)
   const now = useClock(connection.offset)
   const room = connection.room
 
   useEffect(() => {
-    if (!session) return
     let active = true
-    setError('')
     void rpc<string | null>('race_host_room', { p_create: false }).then(value => {
-      if (active) setCode(value ?? '')
+      if (!active) return
+      setCode(value ?? '')
+      setVerified(true)
     }).catch(failure => { if (active) setError(errorText(failure)) })
+      .finally(() => { if (active) setChecking(false) })
     return () => { active = false }
-  }, [session?.user.id])
+  }, [lookupAttempt])
 
   async function createRoom() {
     setBusy(true)
@@ -161,29 +349,49 @@ function Host() {
   async function signOut() {
     setError('')
     const { error: failure } = await supabase!.auth.signOut()
-    if (failure) { setError(errorText(failure)); return }
-    setCode('')
+    if (failure) setError(errorText(failure))
   }
 
+  if (!room) return <div className="shell">
+    <Header />
+    <main className="entry-main">
+      <section className="card entry-card">
+        <Mark />
+        <h1>Комната ведущего</h1>
+        {checking || code ? <Status>{connection.error || 'Загружаем комнату…'}</Status> : verified ? <>
+          <p>Создайте комнату, чтобы открыть трассу и получить QR для гостей.</p>
+          <button className="primary" disabled={busy} onClick={() => void createRoom()}>
+            {busy ? 'Создаём…' : 'Создать комнату'}
+          </button>
+        </> : <button className="secondary" onClick={() => {
+          setError('')
+          setChecking(true)
+          setLookupAttempt(attempt => attempt + 1)
+        }}>Повторить проверку доступа</button>}
+        {error && <Status>{error}</Status>}
+        <button className="text-button" onClick={() => void signOut()}>Выйти из аккаунта</button>
+      </section>
+    </main>
+  </div>
+
   return <div className="shell">
-    <Header code={session ? code : undefined} />
+    <Header code={code} />
     <main className="host-main">
       <div className="title-group">
-        <div className="eyebrow"><span>✦</span> НОВОГОДНЯЯ ИГРА</div>
-        <h1>Бебешные <em>гонки</em></h1>
-        <p>Кричи громче. Беги быстрее.</p>
+        <div className="eyebrow"><span>❄</span> БЕБЕШНЫЕ ГОНКИ</div>
+        <h1>Пульт <em>ведущего</em></h1>
       </div>
       <div className="dashboard">
         <div className="preview-column">
-          <Track room={room ?? blankRoom} now={now}>
+          <Track room={room} now={now}>
             <div className="track-foot">
               <span><i className={'status-dot ' + (connection.live ? 'on' : '')} />
-                {room ? connection.live ? 'Экран на связи' : 'Подключаем экран…' : 'Предпросмотр трассы'}</span>
-              {!room && <a href="/screen/demo">Демо-заезд <span aria-hidden="true">▶</span></a>}
-              {room && <span>Две дорожки · до 12 секунд</span>}
+                {connection.live ? 'Экран на связи' : 'Подключаем экран…'}</span>
+              <span>Две дорожки · до {room.race_seconds ?? raceTiming.race.initial} с</span>
             </div>
           </Track>
           {connection.error && <Status>{connection.error}</Status>}
+          <RoomSettings key={room.round_id} room={room} onSaved={connection.refresh} />
           <div className="game-steps" aria-label="Как играть">
             <div><span aria-hidden="true">▦</span><p><b>Сканируйте QR</b><small>Два игрока с телефонов</small></p></div>
             <div><span aria-hidden="true">▥</span><p><b>Проверьте микрофоны</b><small>Сначала тишина, затем «Бе-е-е»</small></p></div>
@@ -191,26 +399,12 @@ function Host() {
           </div>
         </div>
         <aside className="sidebar">
-          {session && code && room ? <>
-            <Invite code={code} />
-            <RoomControls room={room} presence={connection.presence} now={now} act={action => rpc('race_host_action', {
-              p_code: code, p_round: room.round_id, p_action: action,
-            })} />
-          </> : <section className="card host-card">
-            <span className="card-symbol" aria-hidden="true">⚑</span>
-            <h2>Пульт ведущего</h2>
-            <p>Войдите, чтобы открыть комнату и пригласить двух игроков.</p>
-            {loading ? <Status>Проверяем вход…</Status> : !supabase ?
-              <div className="stack">
-                <div className="setup-note"><i className="status-dot" /> Supabase ожидает настройки</div>
-                <a className="primary button" href="/screen/demo">Открыть демо-заезд</a>
-              </div> : session ?
-                <button className="primary" disabled={busy || Boolean(code)} onClick={() => void createRoom()}>
-                  {code ? 'Загружаем комнату…' : busy ? 'Создаём…' : 'Создать комнату'}
-                </button> : <AuthForm />}
-          </section>}
+          <Invite code={code} />
+          <RoomControls room={room} presence={connection.presence} now={now} act={action => rpc('race_host_action', {
+            p_code: code, p_round: room.round_id, p_action: action,
+          })} />
           {error && <Status>{error}</Status>}
-          {session && <button className="text-button" onClick={() => void signOut()}>Выйти из аккаунта</button>}
+          <button className="text-button" onClick={() => void signOut()}>Выйти из аккаунта</button>
         </aside>
       </div>
     </main>
@@ -219,42 +413,42 @@ function Host() {
 }
 
 function Projector({ code }: { code: string }) {
-  const demo = code === 'DEMO'
-  const connection = useRoom(demo ? '' : code)
+  const connection = useRoom(code)
   const now = useClock(connection.offset)
-  const [demoStart, setDemoStart] = useState(0)
-  const elapsed = (now - demoStart) / 1000
-  const isRunning = demoStart > 0
-  const demoPhase = !isRunning ? 'lobby' : elapsed < 0 ? 'countdown' : elapsed < 9.2 ? 'racing' : 'finished'
-  const demoRoom: Room = {
-    ...blankRoom, phase: demoPhase, blue_name: 'Синий козёл', red_name: 'Красный козёл',
-    starts_at: isRunning ? new Date(demoStart).toISOString() : null,
-    ends_at: isRunning ? new Date(demoStart + 12000).toISOString() : null,
-    blue_progress: isRunning ? Math.max(0, Math.min(1, elapsed / 9.2)) : 0,
-    red_progress: isRunning ? Math.max(0, Math.min(0.89, elapsed / 10.3)) : 0,
-    winner: demoPhase === 'finished' ? 'blue' : null,
-  }
-  const room = demo ? demoRoom : connection.room
+  const room = connection.room
+  const audio = useRaceSound(room, now)
+  const inLobby = room?.phase === 'lobby'
 
-  return <div className="shell projector-shell">
-    <Header code={demo ? undefined : code} view="screen" />
-    <main className="projector">
+  return <div className={room ? "shell projector-shell with-scene" : "shell projector-shell"}>
+    <Header code={room?.code} view="screen" />
+    <main className={'projector' + (inLobby ? ' projector-lobby' : '')}>
       <div className="projector-title">
-        <div className="eyebrow"><span>✦</span> {demo ? 'ДЕМО-ЗАЕЗД' : 'БЕБЕШНЫЕ ГОНКИ'}</div>
-        <h1>{room?.phase === 'lobby' && !demo ? 'На старт!' : 'Бебешные гонки'}</h1>
+        <div>
+          <div className="eyebrow"><span>❄</span> НОВОГОДНЯЯ ГОНКА</div>
+          <h1>{inLobby ? <>На <em>старт!</em></> : room?.phase === 'finished' ? 'Финиш!' :
+            room?.phase === 'racing' ? <>Бе-е-е, <em>вперёд!</em></> : 'Бебешные гонки'}</h1>
+        </div>
+        {room && <button className="secondary sound-switch" type="button" aria-pressed={audio.enabled}
+          onClick={() => void audio.toggle()}>
+          <span aria-hidden="true">♫</span>{audio.enabled ? 'Звук включён' : 'Включить звук'}
+        </button>}
       </div>
       {connection.error && <Status>{connection.error}</Status>}
+      {audio.unavailable && <Status>Звук недоступен в этом браузере.</Status>}
       {!room && !connection.error && <Status>{supabase ? 'Открываем комнату…' : 'Подключите Supabase, чтобы открыть комнату.'}</Status>}
-      {room && <div className={'projector-grid ' + (room.phase === 'lobby' && !demo ? 'with-invite' : '')}>
-        <Track room={room} now={now} />
-        {room.phase === 'lobby' && !demo && <section className="card projector-invite">
+      {room && (inLobby ? <section className="card projector-invite">
+        <QR code={code} />
+        <div className="projector-invite-details">
           <h2>Сканируйте QR</h2>
-          <QR code={code} />
-          <div className="room-code"><small>КОД КОМНАТЫ</small><b>{code}</b></div>
-        </section>}
-      </div>}
-      {demo && (demoPhase === 'lobby' || demoPhase === 'finished') && <button className="primary demo-button"
-        onClick={() => setDemoStart(Date.now() + 3000)}>{demoPhase === 'lobby' ? 'Запустить демо' : 'Повторить демо'}</button>}
+          <RoomCode code={code} />
+          <ul className="lobby-seats" aria-label="Участники">
+            {colors.map(color => <li className={'participant ' + color} key={color}>
+              <span className="color-dot" aria-hidden="true" />
+              {playerName(room, color) || 'Свободное место'}
+            </li>)}
+          </ul>
+        </div>
+      </section> : <div className="projector-grid"><Track room={room} now={now} /></div>)}
     </main>
   </div>
 }
@@ -318,6 +512,7 @@ function GuestRace({ room, color, now, offset, refresh }: {
   return <section className={'card guest-card ' + color}>
     <div className="guest-color"><i className="color-dot" />{colorName[color]}</div>
     <h1>{playerName(room, color)}</h1>
+    <Track room={room} now={now} color={color} />
     {phase === 'finished' ? <>
       <h2 className="phone-result">{outcome}</h2>
       <p>Ведущий может открыть следующий заезд.</p>
@@ -372,7 +567,7 @@ function Guest({ code }: { code: string }) {
     } finally { setPending(false) }
   }
 
-  return <div className="shell guest-shell">
+  return <div className={room ? 'shell guest-shell with-scene' : 'shell guest-shell'}>
     <Header view="join" />
     <main className="guest-main">
       {!supabase ? <section className="card guest-card"><h1>Комната {code}</h1><Status>Игра ожидает настройки Supabase.</Status></section> :
@@ -396,10 +591,11 @@ function Guest({ code }: { code: string }) {
 
 function App() {
   const path = location.pathname.replace(/\/+$/, '') || '/'
-  if (path === '/' || path === '/host') return <Host />
-  const route = /^\/(screen|join)\/([a-f0-9]{6}|demo)$/i.exec(path)
+  if (path === '/') return <Intro />
+  if (path === '/host') return <Host />
+  const route = /^\/(screen|join)\/([a-f0-9]{6})$/i.exec(path)
   if (route?.[1].toLowerCase() === 'screen') return <Projector code={route[2].toUpperCase()} />
-  if (route?.[1].toLowerCase() === 'join' && route[2].toUpperCase() !== 'DEMO') return <Guest code={route[2].toUpperCase()} />
+  if (route?.[1].toLowerCase() === 'join') return <Guest code={route[2].toUpperCase()} />
   return <div className="shell"><Header /><main className="guest-main"><section className="card guest-card">
     <h1>Страница не найдена</h1><a className="primary button" href="/host">К пульту ведущего</a>
   </section></main></div>
