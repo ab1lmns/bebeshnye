@@ -1,4 +1,4 @@
-# Бебешные гонки
+# Бебебешные гонки
 
 Веб-игра для ведущего на тое. Два гостя занимают места по QR-коду и управляют козлами голосом. Ведущий работает на ноутбуке, а гонка открывается отдельной вкладкой для проектора.
 
@@ -31,7 +31,7 @@ npm run dev
 
 ### Вход через Google
 
-1. Откройте [Google Cloud Console](https://console.cloud.google.com/) и выберите проект. В **Google Auth Platform → Branding** заполните название приложения и контактные данные. Выберите **External** в **Audience**. В **Data Access** используйте только `openid`, `email` и `profile`.
+1. Откройте [Google Cloud Console](https://console.cloud.google.com/) и выберите проект. В **Google Auth Platform → Branding** укажите название **Бебебешные гонки** и контактные данные. Выберите **External** в **Audience**. В **Data Access** используйте только `openid`, `email` и `profile`.
 2. В **Google Auth Platform → Clients** создайте OAuth-клиент типа **Web application**. В **Authorized JavaScript origins** добавьте основной адрес сайта без пути, например `https://bebeshnye-gonki.vercel.app`. В **Authorized redirect URIs** вставьте **Callback URL** из настроек провайдера Google в Supabase. Для текущего проекта это `https://hleoxspujzleslogiyfw.supabase.co/auth/v1/callback`.
 3. В Supabase откройте **Authentication → Sign In / Providers → Google**, включите провайдер и вставьте **Client ID** и **Client Secret** из Google Cloud. Храните секрет в Supabase. Google сам подтверждает аккаунт ведущего, поэтому SMTP для этого входа не нужен. [Документация Supabase по Google OAuth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google).
 

@@ -33,7 +33,7 @@ function Header({ code, view = 'host' }: { code?: string; view?: 'host' | 'scree
   return <>
     <Snowfall layer="site" />
     <header className="site-header">
-      <a className="brand" href="/"><Mark /><span>Бебешные <b>гонки</b></span></a>
+      <a className="brand" href="/"><Mark /><span>Бебебешные <b>гонки</b></span></a>
       {code && view !== 'join' && <nav aria-label="Экраны игры">
         <a className={view === 'host' ? 'current' : ''} href="/host">Ведущий</a>
         <a className={view === 'screen' ? 'current' : ''} href={'/screen/' + code}>Проектор</a>
@@ -42,7 +42,7 @@ function Header({ code, view = 'host' }: { code?: string; view?: 'host' | 'scree
   </>
 }
 
-const introSeenKey = 'bebeshnye-intro-seen'
+const introSeenKey = 'bebeshnye-intro-seen-v2'
 
 function shouldShowIntro() {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false
@@ -88,7 +88,7 @@ function VideoIntro({ onFinish }: { onFinish: () => void }) {
       ref={video}
       src={import.meta.env.BASE_URL + 'intro.mp4'}
       poster={import.meta.env.BASE_URL + 'intro-poster.jpg'}
-      autoPlay muted={muted} playsInline preload="auto" aria-label="Новогоднее интро Бебешных гонок"
+      autoPlay muted={muted} playsInline preload="auto" aria-label="Новогоднее интро Бебебешных гонок"
       onPlaying={() => { setPlaying(true); setNeedsPlay(false) }}
       onWaiting={() => setPlaying(false)}
       onEnded={onFinish} onError={onFinish}
@@ -118,7 +118,7 @@ function Intro() {
     <main className="intro">
       <div className="intro-content">
         <div className="eyebrow"><span>✦</span> НОВОГОДНЯЯ ИГРА</div>
-        <h1>Бебешные <em>гонки</em></h1>
+        <h1>Бебебешные <em>гонки</em></h1>
         <p>Два игрока и два козла. Чем громче ваше «Бе-е-е!», тем быстрее бежит козёл.</p>
         <div className="intro-actions">
           <a className="primary button" href="/host">Играть</a>
@@ -420,7 +420,7 @@ function HostRoom({ hostId }: { hostId: string }) {
     <Header code={code} />
     <main className="host-main">
       <div className="title-group">
-        <div className="eyebrow"><span>❄</span> БЕБЕШНЫЕ ГОНКИ</div>
+        <div className="eyebrow"><span>❄</span> БЕБЕБЕШНЫЕ ГОНКИ</div>
         <h1>Пульт <em>ведущего</em></h1>
       </div>
       <div className="dashboard">
@@ -450,7 +450,7 @@ function HostRoom({ hostId }: { hostId: string }) {
         </aside>
       </div>
     </main>
-    <footer className="site-footer"><span>❄</span> Бебешные гонки</footer>
+    <footer className="site-footer"><span>❄</span> Бебебешные гонки</footer>
   </div>
 }
 
@@ -468,7 +468,7 @@ function Projector({ code }: { code: string }) {
         <div>
           <div className="eyebrow"><span>❄</span> НОВОГОДНЯЯ ГОНКА</div>
           <h1>{inLobby ? <>На <em>старт!</em></> : room?.phase === 'finished' ? 'Финиш!' :
-            room?.phase === 'racing' ? <>Бе-е-е, <em>вперёд!</em></> : 'Бебешные гонки'}</h1>
+            room?.phase === 'racing' ? <>Бе-е-е, <em>вперёд!</em></> : 'Бебебешные гонки'}</h1>
         </div>
         {room && <button className="secondary sound-switch" type="button" aria-pressed={audio.enabled}
           onClick={() => void audio.toggle()}>

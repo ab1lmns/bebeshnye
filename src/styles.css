@@ -454,12 +454,13 @@ meter::-moz-meter-bar, progress::-moz-progress-bar { background: var(--lane-colo
   .dashboard { grid-template-columns: minmax(0, 1fr); }
   .host-main, .projector { padding-top: 24px; }
   .title-group, .projector-title { margin-bottom: 18px; }
-  .intro h1 { font-size: clamp(3rem, 12vw, 5.2rem); }
+  .intro h1 { font-size: clamp(2.5rem, 11.2vw, 5.2rem); }
   .site-header { gap: 8px; }
   .brand { font-size: .89rem; gap: 7px; }
   .mark { width: 29px; height: 29px; font-size: 18px; }
   nav a { padding: 7px 8px; font-size: .81rem; }
   .projector-title { align-items: start; flex-direction: column; gap: 8px; }
+  .projector-title h1 { overflow-wrap: anywhere; }
   .projector-invite { grid-template-columns: minmax(0, 1fr); width: min(420px, 100%); }
   .projector-invite-details h2 { margin-bottom: 8px; }
   .game-steps small { font-size: .76rem; }
