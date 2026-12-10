@@ -4,7 +4,10 @@ import { createClient } from '@supabase/supabase-js'
 const url = import.meta.env.VITE_SUPABASE_URL?.trim()
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
 export const supabase = url && /^https?:\/\//.test(url) && key ? createClient(url, key, {
-  auth: { storageKey: location.pathname.startsWith('/join/') ? 'bebeshnye-player' : 'bebeshnye-host' },
+  auth: {
+    storageKey: location.pathname.startsWith('/join/') ? 'bebeshnye-player' : 'bebeshnye-host',
+    flowType: 'pkce',
+  },
 }) : null
 
 export const colors = ['blue', 'red'] as const
@@ -50,13 +53,7 @@ const messages: Record<string, string> = {
   invalid_race_settings: 'Укажите целое число секунд в допустимом диапазоне.',
   invalid_credentials: 'Проверьте почту и пароль.',
   email_not_confirmed: 'Сначала откройте письмо и подтвердите почту.',
-  email_address_invalid: 'Проверьте адрес электронной почты.',
-  email_address_not_authorized: 'Не удалось отправить письмо на этот адрес. Обратитесь к организатору.',
-  email_exists: 'Если у вас уже есть аккаунт, откройте вкладку «Вход».',
-  user_already_exists: 'Если у вас уже есть аккаунт, откройте вкладку «Вход».',
   signup_disabled: 'Регистрация пока выключена. Обратитесь к организатору.',
-  weak_password: 'Выберите более надёжный пароль и попробуйте ещё раз.',
-  over_email_send_rate_limit: 'Письмо уже запрошено. Подождите и попробуйте ещё раз.',
   anonymous_provider_disabled: 'Анонимный вход пока выключен в настройках Supabase.',
   over_request_rate_limit: 'Слишком много попыток. Подождите немного и попробуйте снова.',
 }
@@ -198,11 +195,7 @@ export function raceSeconds(room: Room, now: number) {
   return room.ends_at ? Math.min(duration, Math.max(0, (Date.parse(room.ends_at) - now) / 1000)) : duration
 }
 
-export function appLink(path: string) {
-  const origin = import.meta.env.VITE_PUBLIC_URL?.trim() || location.origin
-  return new URL(path, origin).href
-}
-
 export function joinLink(code: string) {
-  return appLink('/join/' + code)
+  const origin = import.meta.env.VITE_PUBLIC_URL?.trim() || location.origin
+  return new URL('/join/' + code, origin).href
 }

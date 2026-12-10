@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import { createRoot } from 'react-dom/client'
 import QRCode from 'qrcode'
 import {
-  appLink, colors, countdown, errorText, joinLink, online, playerName, progress, raceSeconds, raceTiming,
+  colors, countdown, errorText, joinLink, online, playerName, progress, raceSeconds, raceTiming,
   rpc, supabase, useClock, useRoom, type Color, type Room, type Presence,
 } from './race'
 import { useMicrophone } from './microphone'
@@ -148,74 +148,68 @@ function Status({ children }: { children: ReactNode }) {
 }
 
 function AuthForm() {
-  const [registering, setRegistering] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [email, setEmail] = useState('')
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<'google' | 'password' | null>(null)
   const [notice, setNotice] = useState(() => {
-    const callbackError = new URLSearchParams(location.hash.slice(1)).get('error_code')
-    return callbackError === 'otp_expired' ? 'Ссылка подтверждения истекла. Запросите письмо ещё раз на вкладке «Регистрация».' : ''
+    const query = new URLSearchParams(location.search)
+    const fragment = new URLSearchParams(location.hash.slice(1))
+    const error = query.get('error') ?? fragment.get('error')
+    return error || query.has('code') ? 'Вход через Google не завершился. Попробуйте ещё раз.' : ''
   })
 
-  function switchMode(next: boolean) {
-    setRegistering(next)
-    setConfirming(false)
+  async function signInWithGoogle() {
+    if (!supabase || pending) return
+    setPending('google')
     setNotice('')
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: new URL('/host', location.origin).href,
+          queryParams: { prompt: 'select_account' },
+        },
+      })
+      if (error) throw error
+    } catch (failure) {
+      setNotice(errorText(failure))
+    } finally { setPending(null) }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function signInWithPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!supabase || pending) return
     const fields = new FormData(event.currentTarget)
-    const address = email.trim()
-    const password = String(fields.get('password') ?? '')
-    setPending(true)
+    setPending('password')
     setNotice('')
     try {
-      if (confirming) {
-        const { error } = await supabase.auth.resend({
-          type: 'signup', email: address, options: { emailRedirectTo: appLink('/host') },
-        })
-        if (error) throw error
-        setNotice('Запросили новое письмо.')
-      } else if (registering) {
-        const { data, error } = await supabase.auth.signUp({
-          email: address, password, options: { emailRedirectTo: appLink('/host') },
-        })
-        if (error) throw error
-        if (!data.session) setConfirming(true)
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({ email: address, password })
-        if (error) throw error
-      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email: String(fields.get('email')).trim(), password: String(fields.get('password')),
+      })
+      if (error) throw error
     } catch (failure) {
       setNotice(errorText(failure))
-    } finally { setPending(false) }
+    } finally { setPending(null) }
   }
 
-  return <>
-    <div className="auth-mode" aria-label="Действия с аккаунтом">
-      <button type="button" aria-pressed={!registering} disabled={pending} onClick={() => switchMode(false)}>Вход</button>
-      <button type="button" aria-pressed={registering} disabled={pending} onClick={() => switchMode(true)}>Регистрация</button>
-    </div>
-    <form className="stack" onSubmit={submit}>
-      {confirming ? <div className="auth-confirmation">
-        <h2>Подтвердите почту</h2>
-        <p>Откройте ссылку из письма на <strong>{email.trim()}</strong>. Если у вас уже есть аккаунт, выберите «Вход».</p>
-      </div> : <>
+  return <div className="host-auth">
+    <p>Войдите, чтобы создать свою комнату для заезда.</p>
+    <button className="secondary google-sign-in" type="button" disabled={pending !== null}
+      onClick={() => void signInWithGoogle()}>
+      {pending === 'google' ? 'Открываем Google…' : 'Войти через Google'}
+    </button>
+    <details className="password-sign-in">
+      <summary>Вход по email и паролю</summary>
+      <form className="stack" onSubmit={signInWithPassword}>
         <label>Электронная почта<input name="email" type="email" placeholder="name@example.com"
-          value={email} onChange={event => setEmail(event.target.value)} autoComplete="username" required /></label>
-        <label>Пароль<input key={String(registering)} name="password" type="password"
-          placeholder={registering ? 'От 8 символов' : 'Ваш пароль'} minLength={registering ? 8 : undefined}
-          autoComplete={registering ? 'new-password' : 'current-password'} required /></label>
-      </>}
-      <button className="primary" disabled={pending}>{pending ? 'Подождите…' :
-        confirming ? 'Отправить письмо ещё раз' : registering ? 'Зарегистрироваться' : 'Войти как ведущий'}</button>
-      {confirming && <button className="text-button" type="button" disabled={pending}
-        onClick={() => switchMode(true)}>Изменить адрес</button>}
-      {notice && <Status>{notice}</Status>}
-    </form>
-  </>
+          autoComplete="username" required /></label>
+        <label>Пароль<input name="password" type="password" placeholder="Ваш пароль"
+          autoComplete="current-password" required /></label>
+        <button className="primary" disabled={pending !== null}>
+          {pending === 'password' ? 'Входим…' : 'Войти как ведущий'}
+        </button>
+      </form>
+    </details>
+    {notice && <Status>{notice}</Status>}
+  </div>
 }
 
 function RoomControls({ room, presence, now, act }: { room: Room; presence: Presence; now: number; act: (action: string) => Promise<void> }) {

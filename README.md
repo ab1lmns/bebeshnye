@@ -11,14 +11,14 @@ npm ci
 npm run dev
 ```
 
-Откройте [стартовый экран](http://localhost:5173/). После короткого видео нажмите **Играть**. Ведущий может войти в свой аккаунт или зарегистрироваться с email и паролем. Видео запускается без звука один раз на вкладку. Его можно пропустить. Трасса, QR и настройки появятся при открытии комнаты. Для игры с телефонами нужен подключённый Supabase и HTTPS.
+Откройте [стартовый экран](http://localhost:5173/). После короткого видео нажмите **Играть**. Новый ведущий выбирает **Войти через Google**. Для существующих аккаунтов доступен **Вход по email и паролю**. Видео можно пропустить. Трасса, QR и настройки появятся при открытии комнаты. Для игры с телефонами нужен подключённый Supabase и HTTPS.
 
 ## Подключить Supabase
 
 1. Создайте проект в [Supabase Dashboard](https://supabase.com/dashboard) и дождитесь запуска базы.
 2. В **SQL Editor → New query** по порядку выполните [миграцию игры](supabase/migrations/202612100001_race.sql), [миграцию серверного таймера](supabase/migrations/202612100002_race_clock.sql), [миграцию настроек](supabase/migrations/202612100003_race_settings.sql) и [миграцию регистрации ведущих](supabase/migrations/202612100004_host_registration.sql). В существующей базе выполните только ещё не применённые миграции. Аккаунты, комнаты и их коды сохранятся.
-3. В **Authentication → Sign In / Providers** включите **Allow new users to sign up** и **Allow anonymous sign-ins**. В настройках провайдера **Email** включите **Confirm email**. [Настройки Supabase Auth](https://supabase.com/docs/guides/auth/general-configuration).
-4. В **Authentication → URL Configuration** укажите публичный адрес игры в **Site URL** и добавьте в **Redirect URLs** адрес с путём `/host`, например `https://ваш-домен/host`. Для локальной проверки добавьте адрес, который открываете в браузере, например `http://localhost:5173/host` или `http://127.0.0.1:5173/host`. Если задан `VITE_PUBLIC_URL`, ссылка подтверждения использует именно эту базу. Подключите собственный SMTP для отправки писем ведущим. Встроенная отправка Supabase работает только для адресов членов команды проекта. [Адреса перенаправления](https://supabase.com/docs/guides/auth/redirect-urls), [настройка SMTP](https://supabase.com/docs/guides/auth/auth-smtp).
+3. В **Authentication → Sign In / Providers** включите **Allow new users to sign up** и **Allow anonymous sign-ins**. Провайдер **Email** оставьте включённым для ведущих, которые уже пользуются паролем. Настройте провайдер **Google**, как описано ниже. [Настройки Supabase Auth](https://supabase.com/docs/guides/auth/general-configuration).
+4. В **Authentication → URL Configuration** укажите публичный адрес игры в **Site URL** и добавьте в **Redirect URLs** полный адрес страницы ведущего, например `https://ваш-домен/host`. Для локальной проверки добавьте точный адрес, который открываете в браузере, например `http://localhost:5173/host` или `http://127.0.0.1:5173/host`. После входа ведущий возвращается в тот же браузер и на тот же адрес сайта. [Адреса перенаправления](https://supabase.com/docs/guides/auth/redirect-urls).
 
 5. В окне **Connect** проекта скопируйте **Project URL** и **Publishable key**. Создайте `.env.local` из [шаблона](.env.example) и заполните значения. Для старых проектов подойдёт ключ `anon`, если проект его использует. [Документация по ключам](https://supabase.com/docs/guides/getting-started/api-keys).
 
@@ -27,7 +27,13 @@ npm run dev
    VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
    ```
 
-6. Перезапустите `npm run dev`. На `/host` выберите **Регистрация**, введите email и пароль и откройте ссылку подтверждения из письма. После входа нажмите **Создать комнату**. Каждый ведущий получает свой код и QR. В существующую комнату можно вернуться с тем же аккаунтом.
+6. Перезапустите `npm run dev`. На `/host` выберите **Войти через Google**, затем **Создать комнату**. Каждый ведущий получает свой код и QR. В существующую комнату можно вернуться с тем же аккаунтом.
+
+### Вход через Google
+
+1. Откройте [Google Cloud Console](https://console.cloud.google.com/) и выберите проект. В **Google Auth Platform → Branding** заполните название приложения и контактные данные. Выберите **External** в **Audience**. В **Data Access** используйте только `openid`, `email` и `profile`.
+2. В **Google Auth Platform → Clients** создайте OAuth-клиент типа **Web application**. В **Authorized JavaScript origins** добавьте основной адрес сайта без пути, например `https://bebeshnye-gonki.vercel.app`. В **Authorized redirect URIs** вставьте **Callback URL** из настроек провайдера Google в Supabase. Для текущего проекта это `https://hleoxspujzleslogiyfw.supabase.co/auth/v1/callback`.
+3. В Supabase откройте **Authentication → Sign In / Providers → Google**, включите провайдер и вставьте **Client ID** и **Client Secret** из Google Cloud. Храните секрет в Supabase. Google сам подтверждает аккаунт ведущего, поэтому SMTP для этого входа не нужен. [Документация Supabase по Google OAuth](https://supabase.com/docs/guides/auth/social-sign-in/auth-google).
 
 Ссылка проектора публичная. В ней доступны имена, состояние раунда и дистанция. Гостям достаточно указывать имя или игровой псевдоним. Идентификаторы аккаунтов, уровни громкости и данные о готовности хранятся отдельно. Громкость измеряется на телефоне. Сервер получает числовые значения от 0 до 1, аудио остаётся на устройстве. Секретный ключ Supabase и ключ `service_role` храните вне клиентского окружения.
 
