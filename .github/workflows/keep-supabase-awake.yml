@@ -26,8 +26,9 @@ jobs:
             echo "::error::Нет секретов SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в настройках репозитория"; exit 1
           fi
           url="${SUPABASE_URL%/}/rest/v1/race_display?select=*&limit=1"
-          code=$(curl -s -o body.txt -w '%{http_code}' --max-time 60 --retry 3 --retry-delay 10 -H "apikey: $SUPABASE_KEY" "$url")
-          echo "Ответ базы: HTTP $code"; head -c 300 body.txt; echo
+          # ответ базы не печатаем: логи публичного репозитория видны всем
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 60 --retry 3 --retry-delay 10 -H "apikey: $SUPABASE_KEY" "$url")
+          echo "Ответ базы: HTTP $code"
           # 2xx — данные; 401/403/404 — база ответила, но не пустила: для активности этого достаточно
           case "$code" in
             2??|401|403|404) echo "Проект бодрствует" ;;
