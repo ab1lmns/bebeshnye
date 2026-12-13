@@ -1,0 +1,41 @@
+# Не даёт бесплатному проекту Supabase уснуть: он ставится на паузу после недели без запросов.
+# Раз в 3 дня делает маленький запрос к базе. Нужны секреты репозитория (Settings → Secrets and variables → Actions):
+#   SUPABASE_URL              — https://xxxx.supabase.co
+#   SUPABASE_PUBLISHABLE_KEY  — публичный ключ (тот же, что VITE_SUPABASE_PUBLISHABLE_KEY)
+name: Keep Supabase awake
+
+on:
+  schedule:
+    - cron: "17 6 */3 * *"   # каждые 3 дня в 06:17 UTC
+  workflow_dispatch:          # кнопка Run workflow для ручной проверки
+
+permissions:
+  actions: write              # чтобы GitHub не выключил расписание через 60 дней без коммитов
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Запрос к базе
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+            echo "::error::Нет секретов SUPABASE_URL и SUPABASE_PUBLISHABLE_KEY в настройках репозитория"; exit 1
+          fi
+          url="${SUPABASE_URL%/}/rest/v1/race_display?select=*&limit=1"
+          code=$(curl -s -o body.txt -w '%{http_code}' --max-time 60 --retry 3 --retry-delay 10 -H "apikey: $SUPABASE_KEY" "$url")
+          echo "Ответ базы: HTTP $code"; head -c 300 body.txt; echo
+          # 2xx — данные; 401/403/404 — база ответила, но не пустила: для активности этого достаточно
+          case "$code" in
+            2??|401|403|404) echo "Проект бодрствует" ;;
+            *) echo "::error::Проект не ответил (HTTP $code). Если он на паузе — нажмите Restore в панели Supabase"; exit 1 ;;
+          esac
+
+      - name: Не дать GitHub выключить расписание
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/keep-supabase-awake.yml/enable"
